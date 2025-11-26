@@ -11,6 +11,7 @@ interface Message {
   content: string;
   role: 'user' | 'assistant';
   timestamp: Date;
+  language?: string;
 }
 
 interface ChatSession {
@@ -18,18 +19,52 @@ interface ChatSession {
   title: string;
   timestamp: Date;
   messages: Message[];
+  language?: string;
 }
 
 // =============================================================================
 // FONCTIONS UTILITAIRES
 // =============================================================================
 
-
 /**
  * Génère un ID unique pour les messages
  */
 const generateMessageId = (): string => {
   return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
+/**
+ * Détecte la langue du message
+ */
+const detectLanguage = (text: string): string => {
+  // Détection basique basée sur des caractères spécifiques
+  if (/[\u4e00-\u9fff]/.test(text)) return 'chinese';
+  if (/[\u3040-\u309f\u30a0-\u30ff]/.test(text)) return 'japanese';
+  if (/[\uac00-\ud7af]/.test(text)) return 'korean';
+  if (/[\u0600-\u06ff]/.test(text)) return 'arabic';
+  if (/[\u0400-\u04ff]/.test(text)) return 'russian';
+  if (/[\u0900-\u097f]/.test(text)) return 'hindi';
+  
+  // Détection basée sur des mots communs
+  const englishWords = ['the', 'and', 'is', 'in', 'to', 'of'];
+  const frenchWords = ['le', 'la', 'les', 'et', 'est', 'dans'];
+  const spanishWords = ['el', 'la', 'y', 'es', 'en', 'de'];
+  const germanWords = ['der', 'die', 'das', 'und', 'ist', 'in'];
+  const italianWords = ['il', 'la', 'e', 'è', 'in', 'di'];
+  const portugueseWords = ['o', 'a', 'e', 'é', 'em', 'de'];
+  const greekWords = ['και', 'το', 'της', 'που', 'να', 'στο'];
+  
+  const lowerText = text.toLowerCase();
+  
+  if (englishWords.some(word => lowerText.includes(word))) return 'english';
+  if (frenchWords.some(word => lowerText.includes(word))) return 'french';
+  if (spanishWords.some(word => lowerText.includes(word))) return 'spanish';
+  if (germanWords.some(word => lowerText.includes(word))) return 'german';
+  if (italianWords.some(word => lowerText.includes(word))) return 'italian';
+  if (portugueseWords.some(word => lowerText.includes(word))) return 'portuguese';
+  if (greekWords.some(word => lowerText.includes(word))) return 'greek';
+  
+  return 'auto'; // Détection automatique par l'API
 };
 
 /**
@@ -49,11 +84,11 @@ const formatDate = (date: Date): string => {
   yesterday.setDate(yesterday.getDate() - 1);
   
   if (date.toDateString() === today.toDateString()) {
-    return 'Aujourd\'hui';
+    return 'Today';
   } else if (date.toDateString() === yesterday.toDateString()) {
-    return 'Hier';
+    return 'Yesterday';
   } else {
-    return date.toLocaleDateString('fr-FR', {
+    return date.toLocaleDateString(undefined, {
       day: 'numeric',
       month: 'short'
     });
@@ -68,12 +103,27 @@ const getSessionIcon = (session: ChatSession) => {
   
   const lastMessage = session.messages[session.messages.length - 1];
   if (lastMessage.role === 'user') return '👤';
-  if (lastMessage.content.includes('Erreur')) return '❌';
+  if (lastMessage.content.includes('Error') || lastMessage.content.includes('Erreur')) return '❌';
   
-  return '🤖';
+  // Icônes basées sur la langue détectée
+  const languageIcons: {[key: string]: string} = {
+    'english': '🇺🇸',
+    'french': '🇫🇷',
+    'spanish': '🇪🇸',
+    'german': '🇩🇪',
+    'italian': '🇮🇹',
+    'portuguese': '🇵🇹',
+    'chinese': '🇨🇳',
+    'japanese': '🇯🇵',
+    'korean': '🇰🇷',
+    'arabic': '🇸🇦',
+    'russian': '🇷🇺',
+    'hindi': '🇮🇳',
+    'greek': '🇬🇷'
+  };
+  
+  return languageIcons[session.language || 'auto'] || '🤖';
 };
-
-
 
 // =============================================================================
 // COMPOSANT PRINCIPAL CHATBOT
@@ -117,7 +167,7 @@ export default function Chatbot() {
           setActiveSession(sessions[0].id);
         }
       } catch (error) {
-        console.error('Erreur lors du chargement des sessions:', error);
+        console.error('Error loading sessions:', error);
         createNewSession();
       }
     } else {
@@ -139,7 +189,7 @@ export default function Chatbot() {
    */
   useEffect(() => {
     const session = chatSessions.find(s => s.id === activeSession);
-    if (session && session.messages.length === 1 && session.title === 'Nouvelle conversation') {
+    if (session && session.messages.length === 1 && session.title === 'New conversation') {
       const firstMessage = session.messages[0].content;
       const newTitle = generateSessionTitle(firstMessage);
       
@@ -184,7 +234,7 @@ export default function Chatbot() {
   const createNewSession = (): string => {
     const newSession: ChatSession = {
       id: generateMessageId(),
-      title: 'Nouvelle conversation',
+      title: 'New conversation',
       timestamp: new Date(),
       messages: []
     };
@@ -241,21 +291,32 @@ export default function Chatbot() {
       setActiveSession(currentSessionId);
     }
 
+    // Détecte la langue du message
+    const detectedLanguage = detectLanguage(input);
+
     // Crée le message utilisateur
     const userMessage: Message = {
       id: generateMessageId(),
       content: input,
       role: 'user',
       timestamp: new Date(),
+      language: detectedLanguage
     };
 
     // Ajoute le message à la session
     setChatSessions(prev => prev.map(session => {
       if (session.id === currentSessionId) {
-        return {
+        const updatedSession = {
           ...session,
           messages: [...session.messages, userMessage]
         };
+        
+        // Met à jour la langue de la session si c'est le premier message
+        if (session.messages.length === 0) {
+          updatedSession.language = detectedLanguage;
+        }
+        
+        return updatedSession;
       }
       return session;
     }));
@@ -268,7 +329,10 @@ export default function Chatbot() {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: input }),
+        body: JSON.stringify({ 
+          message: input,
+          language: detectedLanguage
+        }),
       });
 
       let data;
@@ -276,11 +340,11 @@ export default function Chatbot() {
         data = await response.json();
       } catch {
         const text = await response.text();
-        throw new Error(`Réponse invalide du serveur: ${text}`);
+        throw new Error(`Invalid server response: ${text}`);
       }
 
       if (!response.ok) {
-        throw new Error(data?.error || `Erreur API: ${response.status}`);
+        throw new Error(data?.error || `API Error: ${response.status}`);
       }
 
       // Crée le message de l'assistant
@@ -289,6 +353,7 @@ export default function Chatbot() {
         content: data.response,
         role: 'assistant',
         timestamp: new Date(),
+        language: data.language || detectedLanguage
       };
 
       // Ajoute la réponse à la session
@@ -306,7 +371,7 @@ export default function Chatbot() {
       // Gestion des erreurs
       const errorMessage: Message = {
         id: generateMessageId(),
-        content: `Erreur: ${err.message || 'Problème de connexion'}`,
+        content: `Error: ${err.message || 'Connection problem'}`,
         role: 'assistant',
         timestamp: new Date(),
       };
@@ -365,7 +430,7 @@ export default function Chatbot() {
             className="w-full p-3 border border-gray-600 rounded-lg hover:bg-gray-800 transition-colors flex items-center justify-center space-x-2"
           >
             <span>+</span>
-            <span>Nouvelle conversation</span>
+            <span>New conversation</span>
           </button>
         </div>
 
@@ -414,15 +479,15 @@ export default function Chatbot() {
           <div className="space-y-3">
             <button className="flex items-center space-x-3 p-2 hover:bg-gray-800 rounded-lg cursor-pointer w-full text-left">
               <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-              <span className="text-sm">Aide</span>
+              <span className="text-sm">Help</span>
             </button>
             <button className="flex items-center space-x-3 p-2 hover:bg-gray-800 rounded-lg cursor-pointer w-full text-left">
               <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-              <span className="text-sm">Activité</span>
+              <span className="text-sm">Activity</span>
             </button>
             <button className="flex items-center space-x-3 p-2 hover:bg-gray-800 rounded-lg cursor-pointer w-full text-left">
               <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-              <span className="text-sm">Paramètres</span>
+              <span className="text-sm">Settings</span>
             </button>
           </div>
 
@@ -435,7 +500,7 @@ export default function Chatbot() {
             </div>
             <div className="flex-1">
               <div className="text-sm font-medium">POEKAI</div>
-              <div className="text-xs text-gray-400">Plan Gratuit</div>
+              <div className="text-xs text-gray-400">Free Plan</div>
             </div>
           </div>
         </div>
@@ -483,8 +548,8 @@ export default function Chatbot() {
               <div className="w-16 h-16 lg:w-20 lg:h-20 mx-auto mb-4 bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center">
                 <span className="text-2xl lg:text-3xl font-bold text-white">P</span>
               </div>
-              <div className="text-lg lg:text-xl font-semibold mb-2">Comment puis-je vous aider aujourd'hui ?</div>
-              <div className="text-gray-400 text-sm lg:text-base">Posez-moi n'importe quelle question</div>
+              <div className="text-lg lg:text-xl font-semibold mb-2">How can I help you today?</div>
+              <div className="text-gray-400 text-sm lg:text-base">Ask me anything in any language</div>
             </div>
           )}
           
@@ -494,7 +559,7 @@ export default function Chatbot() {
               <div className={`inline-block max-w-[85%] lg:max-w-[70%] p-3 lg:p-4 rounded-2xl ${
                 message.role === 'user'
                   ? 'bg-blue-500 text-white rounded-br-none'
-                  : message.content.includes('Erreur')
+                  : message.content.includes('Error')
                     ? 'bg-red-100 text-red-800 border border-red-200'
                     : 'bg-gray-100 text-gray-800 rounded-bl-none'
               }`}>
@@ -503,7 +568,7 @@ export default function Chatbot() {
                 </div>
               </div>
               <div className="text-xs text-gray-500 mt-1 mx-2">
-                {message.timestamp.toLocaleTimeString('fr-FR', { 
+                {message.timestamp.toLocaleTimeString(undefined, { 
                   hour: '2-digit', 
                   minute: '2-digit' 
                 })}
@@ -538,7 +603,7 @@ export default function Chatbot() {
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyPress={handleKeyPress}
-                placeholder="Message POEKAI..."
+                placeholder="Message POEKAI... (Any language supported)"
                 className="w-full p-3 lg:p-4 pr-12 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-500"
                 disabled={isLoading}
               />
@@ -556,14 +621,14 @@ export default function Chatbot() {
               disabled={isLoading || !input.trim()}
               className="px-6 lg:px-8 py-3 lg:py-4 bg-blue-500 text-white rounded-xl hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors font-medium flex items-center space-x-2"
             >
-              <span>Envoyer</span>
+              <span>Send</span>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
               </svg>
             </button>
           </div>
           <div className="text-xs text-center text-gray-500 mt-3 px-4">
-            POEKAI peut faire des erreurs. Vérifiez les informations importantes.
+            POEKAI can make mistakes. Check important information.
           </div>
         </div>
       </div>
