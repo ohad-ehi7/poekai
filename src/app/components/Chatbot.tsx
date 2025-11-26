@@ -24,6 +24,14 @@ interface ChatSession {
 // FONCTIONS UTILITAIRES
 // =============================================================================
 
+
+/**
+ * Génère un ID unique pour les messages
+ */
+const generateMessageId = (): string => {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
 /**
  * Génère un titre automatique basé sur le premier message
  */
@@ -64,6 +72,8 @@ const getSessionIcon = (session: ChatSession) => {
   
   return '🤖';
 };
+
+
 
 // =============================================================================
 // COMPOSANT PRINCIPAL CHATBOT
@@ -173,7 +183,7 @@ export default function Chatbot() {
    */
   const createNewSession = (): string => {
     const newSession: ChatSession = {
-      id: Date.now().toString(),
+      id: generateMessageId(),
       title: 'Nouvelle conversation',
       timestamp: new Date(),
       messages: []
@@ -233,7 +243,7 @@ export default function Chatbot() {
 
     // Crée le message utilisateur
     const userMessage: Message = {
-      id: Date.now().toString(),
+      id: generateMessageId(),
       content: input,
       role: 'user',
       timestamp: new Date(),
@@ -275,7 +285,7 @@ export default function Chatbot() {
 
       // Crée le message de l'assistant
       const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
+        id: generateMessageId(),
         content: data.response,
         role: 'assistant',
         timestamp: new Date(),
@@ -295,7 +305,7 @@ export default function Chatbot() {
     } catch (err: any) {
       // Gestion des erreurs
       const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
+        id: generateMessageId(),
         content: `Erreur: ${err.message || 'Problème de connexion'}`,
         role: 'assistant',
         timestamp: new Date(),
