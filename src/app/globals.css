@@ -24,3 +24,27 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+/* Ajoutez ce CSS pour améliorer le rendu */
+.structured-message h3 {
+  color: #1f2937;
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.structured-message h4 {
+  color: #374151;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.structured-message ul, .structured-message ol {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.structured-message hr {
+  margin: 1rem 0;
+  border-color: #d1d5db;
+}

@@ -2,6 +2,10 @@
 
 import { useState, useRef, useEffect } from 'react';
 
+// =============================================================================
+// TYPES ET INTERFACES
+// =============================================================================
+
 interface Message {
   id: string;
   content: string;
@@ -16,13 +20,60 @@ interface ChatSession {
   messages: Message[];
 }
 
-// Fonction utilitaire pour générer un titre automatique
+// =============================================================================
+// FONCTIONS UTILITAIRES
+// =============================================================================
+
+/**
+ * Génère un titre automatique basé sur le premier message
+ */
 const generateSessionTitle = (firstMessage: string): string => {
   const words = firstMessage.split(' ').slice(0, 5);
   return words.join(' ') + (words.length === 5 ? '...' : '');
 };
 
+/**
+ * Formate la date pour l'affichage
+ */
+const formatDate = (date: Date): string => {
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  
+  if (date.toDateString() === today.toDateString()) {
+    return 'Aujourd\'hui';
+  } else if (date.toDateString() === yesterday.toDateString()) {
+    return 'Hier';
+  } else {
+    return date.toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'short'
+    });
+  }
+};
+
+/**
+ * Retourne l'icône appropriée pour une session
+ */
+const getSessionIcon = (session: ChatSession) => {
+  if (session.messages.length === 0) return '💭';
+  
+  const lastMessage = session.messages[session.messages.length - 1];
+  if (lastMessage.role === 'user') return '👤';
+  if (lastMessage.content.includes('Erreur')) return '❌';
+  
+  return '🤖';
+};
+
+// =============================================================================
+// COMPOSANT PRINCIPAL CHATBOT
+// =============================================================================
+
 export default function Chatbot() {
+  // ===========================================================================
+  // ÉTATS ET RÉFÉRENCES
+  // ===========================================================================
+  
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -31,7 +82,13 @@ export default function Chatbot() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Charger les sessions depuis le localStorage au démarrage
+  // ===========================================================================
+  // EFFETS ET HOOKS
+  // ===========================================================================
+
+  /**
+   * Chargement initial des sessions depuis le localStorage
+   */
   useEffect(() => {
     const savedSessions = localStorage.getItem('chatSessions');
     if (savedSessions) {
@@ -58,14 +115,18 @@ export default function Chatbot() {
     }
   }, []);
 
-  // Sauvegarder les sessions dans le localStorage
+  /**
+   * Sauvegarde automatique des sessions
+   */
   useEffect(() => {
     if (chatSessions.length > 0) {
       localStorage.setItem('chatSessions', JSON.stringify(chatSessions));
     }
   }, [chatSessions]);
 
-  // Mettre à jour le titre de la session
+  /**
+   * Génération automatique du titre de session
+   */
   useEffect(() => {
     const session = chatSessions.find(s => s.id === activeSession);
     if (session && session.messages.length === 1 && session.title === 'Nouvelle conversation') {
@@ -80,6 +141,9 @@ export default function Chatbot() {
     }
   }, [chatSessions, activeSession]);
 
+  /**
+   * Scroll automatique vers le bas
+   */
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -88,7 +152,9 @@ export default function Chatbot() {
     scrollToBottom();
   }, [messages]);
 
-  // Récupérer les messages de la session active
+  /**
+   * Synchronisation des messages avec la session active
+   */
   useEffect(() => {
     const session = chatSessions.find(s => s.id === activeSession);
     if (session) {
@@ -98,6 +164,13 @@ export default function Chatbot() {
     }
   }, [activeSession, chatSessions]);
 
+  // ===========================================================================
+  // GESTION DES SESSIONS
+  // ===========================================================================
+
+  /**
+   * Crée une nouvelle session de chat
+   */
   const createNewSession = (): string => {
     const newSession: ChatSession = {
       id: Date.now().toString(),
@@ -109,12 +182,18 @@ export default function Chatbot() {
     return newSession.id;
   };
 
+  /**
+   * Crée un nouveau chat et l'active
+   */
   const createNewChat = () => {
     const newSessionId = createNewSession();
     setActiveSession(newSessionId);
     setSidebarOpen(false);
   };
 
+  /**
+   * Supprime une session de chat
+   */
   const deleteSession = (sessionId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     
@@ -134,16 +213,25 @@ export default function Chatbot() {
     });
   };
 
+  // ===========================================================================
+  // GESTION DES MESSAGES
+  // ===========================================================================
+
+  /**
+   * Envoie un message à l'API et gère la réponse
+   */
   const sendMessage = async () => {
     if (!input.trim() || isLoading) return;
 
     let currentSessionId = activeSession;
     
+    // Crée une nouvelle session si nécessaire
     if (!currentSessionId || !chatSessions.find(s => s.id === currentSessionId)) {
       currentSessionId = createNewSession();
       setActiveSession(currentSessionId);
     }
 
+    // Crée le message utilisateur
     const userMessage: Message = {
       id: Date.now().toString(),
       content: input,
@@ -151,6 +239,7 @@ export default function Chatbot() {
       timestamp: new Date(),
     };
 
+    // Ajoute le message à la session
     setChatSessions(prev => prev.map(session => {
       if (session.id === currentSessionId) {
         return {
@@ -165,6 +254,7 @@ export default function Chatbot() {
     setIsLoading(true);
 
     try {
+      // Appel à l'API
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -183,6 +273,7 @@ export default function Chatbot() {
         throw new Error(data?.error || `Erreur API: ${response.status}`);
       }
 
+      // Crée le message de l'assistant
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         content: data.response,
@@ -190,6 +281,7 @@ export default function Chatbot() {
         timestamp: new Date(),
       };
 
+      // Ajoute la réponse à la session
       setChatSessions(prev => prev.map(session => {
         if (session.id === currentSessionId) {
           return {
@@ -201,6 +293,7 @@ export default function Chatbot() {
       }));
 
     } catch (err: any) {
+      // Gestion des erreurs
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         content: `Erreur: ${err.message || 'Problème de connexion'}`,
@@ -222,6 +315,9 @@ export default function Chatbot() {
     }
   };
 
+  /**
+   * Gestion de la touche Entrée pour envoyer le message
+   */
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -229,32 +325,9 @@ export default function Chatbot() {
     }
   };
 
-  const getSessionIcon = (session: ChatSession) => {
-    if (session.messages.length === 0) return '💭';
-    
-    const lastMessage = session.messages[session.messages.length - 1];
-    if (lastMessage.role === 'user') return '👤';
-    if (lastMessage.content.includes('Erreur')) return '❌';
-    
-    return '🤖';
-  };
-
-  const formatDate = (date: Date): string => {
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    
-    if (date.toDateString() === today.toDateString()) {
-      return 'Aujourd\'hui';
-    } else if (date.toDateString() === yesterday.toDateString()) {
-      return 'Hier';
-    } else {
-      return date.toLocaleDateString('fr-FR', {
-        day: 'numeric',
-        month: 'short'
-      });
-    }
-  };
+  // ===========================================================================
+  // RENDU DU COMPOSANT
+  // ===========================================================================
 
   return (
     <div className="flex h-screen bg-white">
@@ -266,7 +339,10 @@ export default function Chatbot() {
         />
       )}
 
-      {/* Sidebar Gauche */}
+      {/* =======================================================================
+         SIDEBAR GAUCHE - HISTORIQUE DES CONVERSATIONS
+      ======================================================================= */}
+
       <div className={`
         fixed lg:static inset-y-0 left-0 z-30
         w-64 bg-gray-900 text-white flex flex-col transform transition-transform duration-300
@@ -283,7 +359,7 @@ export default function Chatbot() {
           </button>
         </div>
 
-        {/* Historique des conversations */}
+        {/* Liste des conversations */}
         <div className="flex-1 overflow-y-auto p-2">
           <div className="space-y-1">
             {chatSessions.map((session) => (
@@ -319,8 +395,12 @@ export default function Chatbot() {
           </div>
         </div>
 
-        {/* Section d'aide en bas */}
+        {/* =====================================================================
+           PIED DE PAGE DU SIDEBAR - AIDE ET UTILISATEUR
+        ===================================================================== */}
+
         <div className="p-4 border-t border-gray-700">
+          {/* Menu d'aide */}
           <div className="space-y-3">
             <button className="flex items-center space-x-3 p-2 hover:bg-gray-800 rounded-lg cursor-pointer w-full text-left">
               <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
@@ -351,7 +431,10 @@ export default function Chatbot() {
         </div>
       </div>
 
-      {/* Zone de chat principale */}
+      {/* =======================================================================
+         ZONE PRINCIPALE DE CHAT
+      ======================================================================= */}
+
       <div className="flex-1 flex flex-col min-w-0">
         {/* Header */}
         <div className="bg-white border-b border-gray-200 px-4 lg:px-6 py-4 flex items-center justify-between">
@@ -382,8 +465,9 @@ export default function Chatbot() {
           </button>
         </div>
 
-        {/* Messages */}
+        {/* Zone des messages */}
         <div className="flex-1 overflow-y-auto p-4 lg:p-6 bg-white">
+          {/* État vide */}
           {messages.length === 0 && (
             <div className="text-center text-gray-500 mt-8 lg:mt-16">
               <div className="w-16 h-16 lg:w-20 lg:h-20 mx-auto mb-4 bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center">
@@ -394,6 +478,7 @@ export default function Chatbot() {
             </div>
           )}
           
+          {/* Liste des messages */}
           {messages.map(message => (
             <div key={message.id} className={`mb-4 lg:mb-6 ${message.role === 'user' ? 'text-right' : 'text-left'}`}>
               <div className={`inline-block max-w-[85%] lg:max-w-[70%] p-3 lg:p-4 rounded-2xl ${
@@ -416,6 +501,7 @@ export default function Chatbot() {
             </div>
           ))}
           
+          {/* Indicateur de chargement */}
           {isLoading && (
             <div className="text-left mb-6">
               <div className="inline-block bg-gray-100 text-gray-800 p-4 rounded-2xl rounded-bl-none">
@@ -430,7 +516,10 @@ export default function Chatbot() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Input */}
+        {/* =====================================================================
+           ZONE DE SAISIE DES MESSAGES
+        ===================================================================== */}
+
         <div className="border-t border-gray-200 p-4 bg-white">
           <div className="flex space-x-3 max-w-4xl mx-auto">
             <div className="flex-1 relative">
